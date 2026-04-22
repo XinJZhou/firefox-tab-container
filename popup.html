@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Container Grouping</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <main class="popup">
+      <section class="panel">
+        <label class="switch-row" for="grouping-toggle">
+          <span class="label-text">按 Container 分组</span>
+          <span class="switch">
+            <input id="grouping-toggle" type="checkbox">
+            <span class="slider"></span>
+          </span>
+        </label>
+        <label class="option-row" for="skip-confirm-toggle">
+          <span class="option-text">取消分组不提示</span>
+          <input id="skip-confirm-toggle" type="checkbox">
+        </label>
+        <label class="option-row" for="override-groups-toggle">
+          <span class="option-text">无视当前分组</span>
+          <input id="override-groups-toggle" type="checkbox">
+        </label>
+        <label class="option-row" for="auto-refresh-toggle">
+          <span class="option-text">自动刷新分组</span>
+          <input id="auto-refresh-toggle" type="checkbox">
+        </label>
+        <label class="option-row" for="auto-refresh-delay-input">
+          <span class="option-text">自动刷新延迟</span>
+          <span class="inline-input">
+            <input id="auto-refresh-delay-input" type="number" min="0" max="5000" step="50">
+            <span class="input-unit">ms</span>
+          </span>
+        </label>
+        <button id="refresh-button" type="button">刷新分组</button>
+        <p id="status-text" class="status" aria-live="polite"></p>
+      </section>
+      <section id="confirm-overlay" class="confirm-overlay hidden" aria-live="polite" aria-modal="true">
+        <div class="confirm-panel">
+          <p class="confirm-text">关闭后会清除所有窗口的已有分组，是否继续？</p>
+          <div class="confirm-actions">
+            <button id="confirm-disable-button" class="secondary-button" type="button">确认清除</button>
+            <button id="cancel-disable-button" class="ghost-button" type="button">取消</button>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+  </html>
