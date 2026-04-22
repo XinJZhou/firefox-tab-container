@@ -22,9 +22,14 @@
     "default_icon": "icons/container-group.svg",
     "default_popup": "popup.html"
   },
-  "applications": {
+  "browser_specific_settings": {
     "gecko": {
-      "id": "firefox-container-tab-grouper@example.com"
+      "id": "firefox-container-tab-grouper@example.com",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
     }
   }
 }

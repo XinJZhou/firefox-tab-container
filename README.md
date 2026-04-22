@@ -24,6 +24,22 @@
 4. 选择这个目录里的 `manifest.json`。
 5. 载入后，如果工具栏没有直接显示按钮，先点 Firefox 工具栏上的“扩展”按钮，再把这个扩展固定到工具栏。
 
+## AMO 自分发签名
+
+这个扩展现在已经补好了 AMO 自分发需要的关键 manifest 字段：
+
+- 固定的 add-on ID：`firefox-container-tab-grouper@example.com`
+- `browser_specific_settings.gecko.data_collection_permissions.required = ["none"]`
+
+如果你要走 AMO 的 `unlisted` 签名渠道：
+
+1. 登录 Mozilla Add-on Developer Hub。
+2. 创建 API key / secret，供 `web-ext sign` 或 AMO API 使用。
+3. 选择 `unlisted` / self-distribution 渠道提交。
+4. 下载 Mozilla 返回的已签名 `.xpi` 文件进行分发。
+
+注意：当前目录里的 `firefox-container-tab-grouper-1.0.0.xpi` 只是本地打包产物，不是 Mozilla 已签名版本。
+
 ## 使用
 
 1. 点击工具栏里的扩展图标，打开控制面板。
