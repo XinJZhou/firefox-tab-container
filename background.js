@@ -4,8 +4,10 @@ const SKIP_CONFIRM_KEY = "skipDisableConfirm";
 const OVERRIDE_EXISTING_GROUPS_KEY = "overrideExistingGroups";
 const AUTO_REFRESH_KEY = "autoRefreshGrouping";
 const AUTO_REFRESH_DELAY_KEY = "autoRefreshDelayMs";
+const STARTUP_AUTO_REFRESH_DELAY_KEY = "startupAutoRefreshDelayMs";
 const TAB_GROUP_ID_NONE = browser.tabGroups?.TAB_GROUP_ID_NONE ?? -1;
 const DEFAULT_AUTO_REFRESH_DELAY_MS = 300;
+const DEFAULT_STARTUP_AUTO_REFRESH_DELAY_MS = 15000;
 const TAB_GROUP_COLOR_MAP = {
   blue: "blue",
   turquoise: "cyan",
@@ -19,6 +21,10 @@ const TAB_GROUP_COLOR_MAP = {
 };
 
 const regroupTimers = new Map();
+const groupingRuns = new Map();
+const pendingGroupingWindows = new Set();
+const windowLastActivityAt = new Map();
+const startupSettledWindows = new Set();
 
 function ensureNativeGroupingSupport() {
   if (!browser.tabs.group || !browser.tabs.ungroup || !browser.tabGroups?.update) {
@@ -63,6 +69,17 @@ async function getAutoRefreshDelayMs() {
   return Math.max(0, Math.min(5000, Math.round(value)));
 }
 
+async function getStartupAutoRefreshDelayMs() {
+  const stored = await browser.storage.local.get(STARTUP_AUTO_REFRESH_DELAY_KEY);
+  const value = Number(stored[STARTUP_AUTO_REFRESH_DELAY_KEY]);
+
+  if (!Number.isFinite(value)) {
+    return DEFAULT_STARTUP_AUTO_REFRESH_DELAY_MS;
+  }
+
+  return Math.max(0, Math.min(60000, Math.round(value)));
+}
+
 async function setGroupingEnabled(enabled) {
   await browser.storage.local.set({ [SETTINGS_KEY]: enabled });
 }
@@ -82,6 +99,12 @@ async function setAutoRefreshGrouping(enabled) {
 async function setAutoRefreshDelayMs(value) {
   const normalizedValue = Math.max(0, Math.min(5000, Math.round(Number(value) || 0)));
   await browser.storage.local.set({ [AUTO_REFRESH_DELAY_KEY]: normalizedValue });
+  return normalizedValue;
+}
+
+async function setStartupAutoRefreshDelayMs(value) {
+  const normalizedValue = Math.max(0, Math.min(60000, Math.round(Number(value) || 0)));
+  await browser.storage.local.set({ [STARTUP_AUTO_REFRESH_DELAY_KEY]: normalizedValue });
   return normalizedValue;
 }
 
@@ -166,7 +189,7 @@ async function applyGroupingToWindow(windowId) {
     shouldOverrideExistingGroups()
   ]);
 
-  if (tabs.length < 2) {
+  if (tabs.length === 0) {
     return;
   }
 
@@ -210,6 +233,31 @@ async function applyGroupingToWindow(windowId) {
   }
 }
 
+async function runGroupingForWindow(windowId) {
+  const activeRun = groupingRuns.get(windowId);
+  if (activeRun) {
+    pendingGroupingWindows.add(windowId);
+    await activeRun;
+    return;
+  }
+
+  const run = (async () => {
+    try {
+      await applyGroupingToWindow(windowId);
+    } finally {
+      groupingRuns.delete(windowId);
+    }
+  })();
+
+  groupingRuns.set(windowId, run);
+  await run;
+
+  if (pendingGroupingWindows.has(windowId)) {
+    pendingGroupingWindows.delete(windowId);
+    await runGroupingForWindow(windowId);
+  }
+}
+
 async function clearAllGroups() {
   ensureNativeGroupingSupport();
 
@@ -223,15 +271,29 @@ async function clearAllGroups() {
   }
 }
 
+function noteWindowActivity(windowId) {
+  if (windowId === browser.windows.WINDOW_ID_NONE) {
+    return;
+  }
+
+  windowLastActivityAt.set(windowId, Date.now());
+}
+
 async function maybeScheduleWindowGrouping(windowId) {
   if (windowId === browser.windows.WINDOW_ID_NONE) {
     return;
   }
 
-  const [groupingEnabled, autoRefreshGrouping, autoRefreshDelayMs] = await Promise.all([
+  const [
+    groupingEnabled,
+    autoRefreshGrouping,
+    autoRefreshDelayMs,
+    startupAutoRefreshDelayMs
+  ] = await Promise.all([
     isGroupingEnabled(),
     shouldAutoRefreshGrouping(),
-    getAutoRefreshDelayMs()
+    getAutoRefreshDelayMs(),
+    getStartupAutoRefreshDelayMs()
   ]);
 
   if (!groupingEnabled || !autoRefreshGrouping) {
@@ -243,6 +305,14 @@ async function maybeScheduleWindowGrouping(windowId) {
     clearTimeout(existingTimer);
   }
 
+  const lastActivityAt = windowLastActivityAt.get(windowId) ?? Date.now();
+  const startupPending = !startupSettledWindows.has(windowId);
+  const msSinceLastActivity = Date.now() - lastActivityAt;
+  const startupWaitMs = startupPending
+    ? Math.max(0, startupAutoRefreshDelayMs - msSinceLastActivity)
+    : 0;
+  const nextDelayMs = Math.max(autoRefreshDelayMs, startupWaitMs);
+
   const timer = setTimeout(async () => {
     regroupTimers.delete(windowId);
 
@@ -251,16 +321,27 @@ async function maybeScheduleWindowGrouping(windowId) {
     }
 
     try {
-      await applyGroupingToWindow(windowId);
+      const currentLastActivityAt = windowLastActivityAt.get(windowId) ?? Date.now();
+      if (
+        !startupSettledWindows.has(windowId) &&
+        Date.now() - currentLastActivityAt < startupAutoRefreshDelayMs
+      ) {
+        await maybeScheduleWindowGrouping(windowId);
+        return;
+      }
+
+      startupSettledWindows.add(windowId);
+      await runGroupingForWindow(windowId);
     } catch (error) {
       console.error("Failed to auto-group tabs by container.", error);
     }
-  }, autoRefreshDelayMs);
+  }, nextDelayMs);
 
   regroupTimers.set(windowId, timer);
 }
 
 browser.tabs.onCreated.addListener((tab) => {
+  noteWindowActivity(tab.windowId);
   maybeScheduleWindowGrouping(tab.windowId);
 });
 
@@ -269,12 +350,28 @@ browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
     return;
   }
 
+  noteWindowActivity(tab.windowId);
   maybeScheduleWindowGrouping(tab.windowId);
 });
 
 browser.tabs.onAttached.addListener((tabId, attachInfo) => {
+  noteWindowActivity(attachInfo.newWindowId);
   maybeScheduleWindowGrouping(attachInfo.newWindowId);
 });
+
+async function initializeAutoGrouping() {
+  const tabs = await browser.tabs.query({});
+  const windowIds = new Set(
+    tabs
+      .map((tab) => tab.windowId)
+      .filter((windowId) => typeof windowId === "number" && windowId !== browser.windows.WINDOW_ID_NONE)
+  );
+
+  for (const windowId of windowIds) {
+    noteWindowActivity(windowId);
+    maybeScheduleWindowGrouping(windowId);
+  }
+}
 
 browser.runtime.onMessage.addListener((message) => {
   if (!message?.type) {
@@ -287,25 +384,29 @@ browser.runtime.onMessage.addListener((message) => {
       shouldSkipDisableConfirm(),
       shouldOverrideExistingGroups(),
       shouldAutoRefreshGrouping(),
-      getAutoRefreshDelayMs()
+      getAutoRefreshDelayMs(),
+      getStartupAutoRefreshDelayMs()
     ]).then(([
       enabled,
       skipDisableConfirm,
       overrideExistingGroups,
       autoRefreshGrouping,
-      autoRefreshDelayMs
+      autoRefreshDelayMs,
+      startupAutoRefreshDelayMs
     ]) => ({
       enabled,
       skipDisableConfirm,
       overrideExistingGroups,
       autoRefreshGrouping,
-      autoRefreshDelayMs
+      autoRefreshDelayMs,
+      startupAutoRefreshDelayMs
     }));
   }
 
   if (message.type === "enable-grouping") {
     return setGroupingEnabled(true).then(async () => {
-      await applyGroupingToWindow(message.windowId);
+      startupSettledWindows.add(message.windowId);
+      await runGroupingForWindow(message.windowId);
       return { enabled: true };
     });
   }
@@ -318,7 +419,7 @@ browser.runtime.onMessage.addListener((message) => {
   }
 
   if (message.type === "refresh-grouping") {
-    return applyGroupingToWindow(message.windowId).then(() => ({ ok: true }));
+    return runGroupingForWindow(message.windowId).then(() => ({ ok: true }));
   }
 
   if (message.type === "set-skip-disable-confirm") {
@@ -345,5 +446,15 @@ browser.runtime.onMessage.addListener((message) => {
     }));
   }
 
+  if (message.type === "set-startup-auto-refresh-delay") {
+    return setStartupAutoRefreshDelayMs(message.value).then((startupAutoRefreshDelayMs) => ({
+      startupAutoRefreshDelayMs
+    }));
+  }
+
   return undefined;
+});
+
+initializeAutoGrouping().catch((error) => {
+  console.error("Failed to initialize auto-grouping.", error);
 });

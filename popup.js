@@ -27,6 +27,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const overrideGroupsToggle = document.getElementById("override-groups-toggle");
   const autoRefreshToggle = document.getElementById("auto-refresh-toggle");
   const autoRefreshDelayInput = document.getElementById("auto-refresh-delay-input");
+  const startupAutoRefreshDelayInput = document.getElementById("startup-auto-refresh-delay-input");
   const refreshButton = document.getElementById("refresh-button");
   const statusText = document.getElementById("status-text");
   const confirmOverlay = document.getElementById("confirm-overlay");
@@ -38,13 +39,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     skipDisableConfirm,
     overrideExistingGroups,
     autoRefreshGrouping,
-    autoRefreshDelayMs
+    autoRefreshDelayMs,
+    startupAutoRefreshDelayMs
   } = await browser.runtime.sendMessage({ type: "get-state" });
   toggle.checked = enabled;
   skipConfirmToggle.checked = skipDisableConfirm;
   overrideGroupsToggle.checked = overrideExistingGroups;
   autoRefreshToggle.checked = autoRefreshGrouping;
   autoRefreshDelayInput.value = String(autoRefreshDelayMs);
+  startupAutoRefreshDelayInput.value = String(startupAutoRefreshDelayMs);
   setStatus(statusText, enabled ? "分组已开启。" : "分组已关闭。");
   setConfirmVisible(confirmOverlay, false);
 
@@ -119,6 +122,29 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   autoRefreshDelayInput.dataset.previousValue = autoRefreshDelayInput.value;
 
+  startupAutoRefreshDelayInput.addEventListener("change", async () => {
+    const previousValue =
+      startupAutoRefreshDelayInput.dataset.previousValue ?? startupAutoRefreshDelayInput.value;
+
+    try {
+      const response = await browser.runtime.sendMessage({
+        type: "set-startup-auto-refresh-delay",
+        value: startupAutoRefreshDelayInput.value
+      });
+      startupAutoRefreshDelayInput.value = String(response.startupAutoRefreshDelayMs);
+      startupAutoRefreshDelayInput.dataset.previousValue = startupAutoRefreshDelayInput.value;
+      setStatus(
+        statusText,
+        `启动后等待窗口稳定已设置为 ${response.startupAutoRefreshDelayMs} ms。`
+      );
+    } catch (error) {
+      startupAutoRefreshDelayInput.value = previousValue;
+      setStatus(statusText, `设置失败：${error.message}`);
+    }
+  });
+
+  startupAutoRefreshDelayInput.dataset.previousValue = startupAutoRefreshDelayInput.value;
+
   toggle.addEventListener("change", async () => {
     let shouldReleaseBusy = false;
 
@@ -128,6 +154,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         overrideGroupsToggle.disabled = true;
         autoRefreshToggle.disabled = true;
         autoRefreshDelayInput.disabled = true;
+        startupAutoRefreshDelayInput.disabled = true;
         shouldReleaseBusy = true;
         setConfirmVisible(confirmOverlay, false);
         const windowId = await getCurrentWindowId();
@@ -139,6 +166,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           overrideGroupsToggle.disabled = true;
           autoRefreshToggle.disabled = true;
           autoRefreshDelayInput.disabled = true;
+          startupAutoRefreshDelayInput.disabled = true;
           shouldReleaseBusy = true;
           await browser.runtime.sendMessage({ type: "disable-grouping" });
           setStatus(statusText, "已关闭，并清除了所有窗口的分组。");
@@ -156,6 +184,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         overrideGroupsToggle.disabled = false;
         autoRefreshToggle.disabled = false;
         autoRefreshDelayInput.disabled = false;
+        startupAutoRefreshDelayInput.disabled = false;
       }
     }
   });
@@ -165,6 +194,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     overrideGroupsToggle.disabled = true;
     autoRefreshToggle.disabled = true;
     autoRefreshDelayInput.disabled = true;
+    startupAutoRefreshDelayInput.disabled = true;
 
     try {
       await browser.runtime.sendMessage({ type: "disable-grouping" });
@@ -178,6 +208,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       overrideGroupsToggle.disabled = false;
       autoRefreshToggle.disabled = false;
       autoRefreshDelayInput.disabled = false;
+      startupAutoRefreshDelayInput.disabled = false;
     }
   });
 
@@ -192,6 +223,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     overrideGroupsToggle.disabled = true;
     autoRefreshToggle.disabled = true;
     autoRefreshDelayInput.disabled = true;
+    startupAutoRefreshDelayInput.disabled = true;
 
     try {
       setConfirmVisible(confirmOverlay, false);
@@ -205,6 +237,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       overrideGroupsToggle.disabled = false;
       autoRefreshToggle.disabled = false;
       autoRefreshDelayInput.disabled = false;
+      startupAutoRefreshDelayInput.disabled = false;
     }
   });
 });

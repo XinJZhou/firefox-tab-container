@@ -35,6 +35,13 @@
             <span class="input-unit">ms</span>
           </span>
         </label>
+        <label class="option-row" for="startup-auto-refresh-delay-input">
+          <span class="option-text">启动后等待窗口稳定</span>
+          <span class="inline-input">
+            <input id="startup-auto-refresh-delay-input" type="number" min="0" max="60000" step="500">
+            <span class="input-unit">ms</span>
+          </span>
+        </label>
         <button id="refresh-button" type="button">刷新分组</button>
         <p id="status-text" class="status" aria-live="polite"></p>
       </section>
