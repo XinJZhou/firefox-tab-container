@@ -7,7 +7,7 @@ const AUTO_REFRESH_DELAY_KEY = "autoRefreshDelayMs";
 const STARTUP_AUTO_REFRESH_DELAY_KEY = "startupAutoRefreshDelayMs";
 const TAB_GROUP_ID_NONE = browser.tabGroups?.TAB_GROUP_ID_NONE ?? -1;
 const DEFAULT_AUTO_REFRESH_DELAY_MS = 300;
-const DEFAULT_STARTUP_AUTO_REFRESH_DELAY_MS = 15000;
+const DEFAULT_STARTUP_AUTO_REFRESH_DELAY_MS = 1000;
 const TAB_GROUP_COLOR_MAP = {
   blue: "blue",
   turquoise: "cyan",
