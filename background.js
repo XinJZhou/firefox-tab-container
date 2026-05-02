@@ -3,6 +3,7 @@ const SETTINGS_KEY = "groupingEnabled";
 const SKIP_CONFIRM_KEY = "skipDisableConfirm";
 const OVERRIDE_EXISTING_GROUPS_KEY = "overrideExistingGroups";
 const AUTO_UNGROUP_NO_CONTAINER_KEY = "autoUngroupNoContainerTabs";
+const AUTO_SORT_NO_CONTAINER_KEY = "autoSortNoContainerTabs";
 const AUTO_REFRESH_KEY = "autoRefreshGrouping";
 const AUTO_REFRESH_DELAY_KEY = "autoRefreshDelayMs";
 const STARTUP_AUTO_REFRESH_DELAY_KEY = "startupAutoRefreshDelayMs";
@@ -59,6 +60,11 @@ async function shouldAutoUngroupNoContainerTabs() {
   return Boolean(stored[AUTO_UNGROUP_NO_CONTAINER_KEY]);
 }
 
+async function shouldAutoSortNoContainerTabs() {
+  const stored = await browser.storage.local.get(AUTO_SORT_NO_CONTAINER_KEY);
+  return Boolean(stored[AUTO_SORT_NO_CONTAINER_KEY]);
+}
+
 async function shouldAutoRefreshGrouping() {
   const stored = await browser.storage.local.get(AUTO_REFRESH_KEY);
   return stored[AUTO_REFRESH_KEY] !== false;
@@ -100,6 +106,10 @@ async function setOverrideExistingGroups(enabled) {
 
 async function setAutoUngroupNoContainerTabs(enabled) {
   await browser.storage.local.set({ [AUTO_UNGROUP_NO_CONTAINER_KEY]: enabled });
+}
+
+async function setAutoSortNoContainerTabs(enabled) {
+  await browser.storage.local.set({ [AUTO_SORT_NO_CONTAINER_KEY]: enabled });
 }
 
 async function setAutoRefreshGrouping(enabled) {
@@ -189,15 +199,51 @@ async function updateGroupAppearance(groupId, containerId, identityById) {
   });
 }
 
+function isNoContainerTab(tab) {
+  return (tab.cookieStoreId ?? NO_CONTAINER_ID) === NO_CONTAINER_ID;
+}
+
+async function sortNoContainerTabsBelowContainerTabs(windowId) {
+  const tabs = await browser.tabs.query({ windowId });
+  const movableTabs = tabs.filter((tab) => !tab.pinned);
+  const noContainerTabs = movableTabs.filter(isNoContainerTab);
+
+  if (noContainerTabs.length === 0 || noContainerTabs.length === movableTabs.length) {
+    return;
+  }
+
+  const lastContainerTab = [...movableTabs].reverse().find((tab) => !isNoContainerTab(tab));
+  if (!lastContainerTab) {
+    return;
+  }
+
+  const alreadyBelowContainers = noContainerTabs.every((tab) => tab.index > lastContainerTab.index);
+  if (alreadyBelowContainers) {
+    return;
+  }
+
+  await browser.tabs.move(
+    noContainerTabs.map((tab) => tab.id),
+    { windowId, index: lastContainerTab.index + 1 }
+  );
+}
+
 async function applyGroupingToWindow(windowId) {
   ensureNativeGroupingSupport();
   ensureWindowId(windowId);
 
-  const [tabs, identities, overrideExistingGroups, autoUngroupNoContainerTabs] = await Promise.all([
+  const [
+    tabs,
+    identities,
+    overrideExistingGroups,
+    autoUngroupNoContainerTabs,
+    autoSortNoContainerTabs
+  ] = await Promise.all([
     browser.tabs.query({ windowId }),
     browser.contextualIdentities.query({}),
     shouldOverrideExistingGroups(),
-    shouldAutoUngroupNoContainerTabs()
+    shouldAutoUngroupNoContainerTabs(),
+    shouldAutoSortNoContainerTabs()
   ]);
 
   if (tabs.length === 0) {
@@ -206,7 +252,7 @@ async function applyGroupingToWindow(windowId) {
 
   const noContainerGroupedTabIds = autoUngroupNoContainerTabs
     ? tabs
-        .filter((tab) => (tab.cookieStoreId ?? NO_CONTAINER_ID) === NO_CONTAINER_ID)
+        .filter(isNoContainerTab)
         .filter((tab) => tab.groupId !== TAB_GROUP_ID_NONE)
         .map((tab) => tab.id)
     : [];
@@ -261,6 +307,10 @@ async function applyGroupingToWindow(windowId) {
     }
 
     await updateGroupAppearance(groupId, containerId, identityById);
+  }
+
+  if (autoSortNoContainerTabs) {
+    await sortNoContainerTabsBelowContainerTabs(windowId);
   }
 }
 
@@ -415,6 +465,7 @@ browser.runtime.onMessage.addListener((message) => {
       shouldSkipDisableConfirm(),
       shouldOverrideExistingGroups(),
       shouldAutoUngroupNoContainerTabs(),
+      shouldAutoSortNoContainerTabs(),
       shouldAutoRefreshGrouping(),
       getAutoRefreshDelayMs(),
       getStartupAutoRefreshDelayMs()
@@ -423,6 +474,7 @@ browser.runtime.onMessage.addListener((message) => {
       skipDisableConfirm,
       overrideExistingGroups,
       autoUngroupNoContainerTabs,
+      autoSortNoContainerTabs,
       autoRefreshGrouping,
       autoRefreshDelayMs,
       startupAutoRefreshDelayMs
@@ -431,6 +483,7 @@ browser.runtime.onMessage.addListener((message) => {
       skipDisableConfirm,
       overrideExistingGroups,
       autoUngroupNoContainerTabs,
+      autoSortNoContainerTabs,
       autoRefreshGrouping,
       autoRefreshDelayMs,
       startupAutoRefreshDelayMs
@@ -471,6 +524,12 @@ browser.runtime.onMessage.addListener((message) => {
   if (message.type === "set-auto-ungroup-no-container-tabs") {
     return setAutoUngroupNoContainerTabs(Boolean(message.enabled)).then(() => ({
       autoUngroupNoContainerTabs: Boolean(message.enabled)
+    }));
+  }
+
+  if (message.type === "set-auto-sort-no-container-tabs") {
+    return setAutoSortNoContainerTabs(Boolean(message.enabled)).then(() => ({
+      autoSortNoContainerTabs: Boolean(message.enabled)
     }));
   }
 

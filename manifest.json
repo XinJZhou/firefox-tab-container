@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Container Tab Grouper",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Reorder tabs in the current Firefox window so tabs from the same container stay together.",
   "icons": {
     "48": "icons/container-group.svg"

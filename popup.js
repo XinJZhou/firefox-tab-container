@@ -26,6 +26,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const skipConfirmToggle = document.getElementById("skip-confirm-toggle");
   const overrideGroupsToggle = document.getElementById("override-groups-toggle");
   const autoUngroupNoContainerToggle = document.getElementById("auto-ungroup-no-container-toggle");
+  const autoSortNoContainerToggle = document.getElementById("auto-sort-no-container-toggle");
   const autoRefreshToggle = document.getElementById("auto-refresh-toggle");
   const autoRefreshDelayInput = document.getElementById("auto-refresh-delay-input");
   const startupAutoRefreshDelayInput = document.getElementById("startup-auto-refresh-delay-input");
@@ -40,6 +41,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     skipDisableConfirm,
     overrideExistingGroups,
     autoUngroupNoContainerTabs,
+    autoSortNoContainerTabs,
     autoRefreshGrouping,
     autoRefreshDelayMs,
     startupAutoRefreshDelayMs
@@ -48,6 +50,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   skipConfirmToggle.checked = skipDisableConfirm;
   overrideGroupsToggle.checked = overrideExistingGroups;
   autoUngroupNoContainerToggle.checked = autoUngroupNoContainerTabs;
+  autoSortNoContainerToggle.checked = autoSortNoContainerTabs;
   autoRefreshToggle.checked = autoRefreshGrouping;
   autoRefreshDelayInput.value = String(autoRefreshDelayMs);
   startupAutoRefreshDelayInput.value = String(startupAutoRefreshDelayMs);
@@ -102,6 +105,24 @@ document.addEventListener("DOMContentLoaded", async () => {
       );
     } catch (error) {
       autoUngroupNoContainerToggle.checked = !autoUngroupNoContainerToggle.checked;
+      setStatus(statusText, `设置失败：${error.message}`);
+    }
+  });
+
+  autoSortNoContainerToggle.addEventListener("change", async () => {
+    try {
+      await browser.runtime.sendMessage({
+        type: "set-auto-sort-no-container-tabs",
+        enabled: autoSortNoContainerToggle.checked
+      });
+      setStatus(
+        statusText,
+        autoSortNoContainerToggle.checked
+          ? "刷新或自动分组时会把无身份标签排到分组后面。"
+          : "无身份标签会保留当前顺序。"
+      );
+    } catch (error) {
+      autoSortNoContainerToggle.checked = !autoSortNoContainerToggle.checked;
       setStatus(statusText, `设置失败：${error.message}`);
     }
   });
@@ -174,6 +195,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         setBusy(toggle, skipConfirmToggle, refreshButton, true);
         overrideGroupsToggle.disabled = true;
         autoUngroupNoContainerToggle.disabled = true;
+        autoSortNoContainerToggle.disabled = true;
         autoRefreshToggle.disabled = true;
         autoRefreshDelayInput.disabled = true;
         startupAutoRefreshDelayInput.disabled = true;
@@ -187,6 +209,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           setBusy(toggle, skipConfirmToggle, refreshButton, true);
           overrideGroupsToggle.disabled = true;
           autoUngroupNoContainerToggle.disabled = true;
+          autoSortNoContainerToggle.disabled = true;
           autoRefreshToggle.disabled = true;
           autoRefreshDelayInput.disabled = true;
           startupAutoRefreshDelayInput.disabled = true;
@@ -206,6 +229,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         setBusy(toggle, skipConfirmToggle, refreshButton, false);
         overrideGroupsToggle.disabled = false;
         autoUngroupNoContainerToggle.disabled = false;
+        autoSortNoContainerToggle.disabled = false;
         autoRefreshToggle.disabled = false;
         autoRefreshDelayInput.disabled = false;
         startupAutoRefreshDelayInput.disabled = false;
@@ -217,6 +241,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     setBusy(toggle, skipConfirmToggle, refreshButton, true);
     overrideGroupsToggle.disabled = true;
     autoUngroupNoContainerToggle.disabled = true;
+    autoSortNoContainerToggle.disabled = true;
     autoRefreshToggle.disabled = true;
     autoRefreshDelayInput.disabled = true;
     startupAutoRefreshDelayInput.disabled = true;
@@ -232,6 +257,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       setBusy(toggle, skipConfirmToggle, refreshButton, false);
       overrideGroupsToggle.disabled = false;
       autoUngroupNoContainerToggle.disabled = false;
+      autoSortNoContainerToggle.disabled = false;
       autoRefreshToggle.disabled = false;
       autoRefreshDelayInput.disabled = false;
       startupAutoRefreshDelayInput.disabled = false;
@@ -248,6 +274,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     setBusy(toggle, skipConfirmToggle, refreshButton, true);
     overrideGroupsToggle.disabled = true;
     autoUngroupNoContainerToggle.disabled = true;
+    autoSortNoContainerToggle.disabled = true;
     autoRefreshToggle.disabled = true;
     autoRefreshDelayInput.disabled = true;
     startupAutoRefreshDelayInput.disabled = true;
@@ -263,6 +290,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       setBusy(toggle, skipConfirmToggle, refreshButton, false);
       overrideGroupsToggle.disabled = false;
       autoUngroupNoContainerToggle.disabled = false;
+      autoSortNoContainerToggle.disabled = false;
       autoRefreshToggle.disabled = false;
       autoRefreshDelayInput.disabled = false;
       startupAutoRefreshDelayInput.disabled = false;
