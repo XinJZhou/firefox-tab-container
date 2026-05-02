@@ -2,6 +2,7 @@ const NO_CONTAINER_ID = "firefox-default";
 const SETTINGS_KEY = "groupingEnabled";
 const SKIP_CONFIRM_KEY = "skipDisableConfirm";
 const OVERRIDE_EXISTING_GROUPS_KEY = "overrideExistingGroups";
+const AUTO_UNGROUP_NO_CONTAINER_KEY = "autoUngroupNoContainerTabs";
 const AUTO_REFRESH_KEY = "autoRefreshGrouping";
 const AUTO_REFRESH_DELAY_KEY = "autoRefreshDelayMs";
 const STARTUP_AUTO_REFRESH_DELAY_KEY = "startupAutoRefreshDelayMs";
@@ -53,6 +54,11 @@ async function shouldOverrideExistingGroups() {
   return Boolean(stored[OVERRIDE_EXISTING_GROUPS_KEY]);
 }
 
+async function shouldAutoUngroupNoContainerTabs() {
+  const stored = await browser.storage.local.get(AUTO_UNGROUP_NO_CONTAINER_KEY);
+  return Boolean(stored[AUTO_UNGROUP_NO_CONTAINER_KEY]);
+}
+
 async function shouldAutoRefreshGrouping() {
   const stored = await browser.storage.local.get(AUTO_REFRESH_KEY);
   return stored[AUTO_REFRESH_KEY] !== false;
@@ -90,6 +96,10 @@ async function setSkipDisableConfirm(enabled) {
 
 async function setOverrideExistingGroups(enabled) {
   await browser.storage.local.set({ [OVERRIDE_EXISTING_GROUPS_KEY]: enabled });
+}
+
+async function setAutoUngroupNoContainerTabs(enabled) {
+  await browser.storage.local.set({ [AUTO_UNGROUP_NO_CONTAINER_KEY]: enabled });
 }
 
 async function setAutoRefreshGrouping(enabled) {
@@ -183,22 +193,43 @@ async function applyGroupingToWindow(windowId) {
   ensureNativeGroupingSupport();
   ensureWindowId(windowId);
 
-  const [tabs, identities, overrideExistingGroups] = await Promise.all([
+  const [tabs, identities, overrideExistingGroups, autoUngroupNoContainerTabs] = await Promise.all([
     browser.tabs.query({ windowId }),
     browser.contextualIdentities.query({}),
-    shouldOverrideExistingGroups()
+    shouldOverrideExistingGroups(),
+    shouldAutoUngroupNoContainerTabs()
   ]);
 
   if (tabs.length === 0) {
     return;
   }
 
+  const noContainerGroupedTabIds = autoUngroupNoContainerTabs
+    ? tabs
+        .filter((tab) => (tab.cookieStoreId ?? NO_CONTAINER_ID) === NO_CONTAINER_ID)
+        .filter((tab) => tab.groupId !== TAB_GROUP_ID_NONE)
+        .map((tab) => tab.id)
+    : [];
+
+  if (noContainerGroupedTabIds.length > 0) {
+    await browser.tabs.ungroup(noContainerGroupedTabIds);
+  }
+
+  const noContainerGroupedTabIdSet = new Set(noContainerGroupedTabIds);
+  const effectiveTabs = noContainerGroupedTabIds.length > 0
+    ? tabs.map((tab) => (
+        noContainerGroupedTabIdSet.has(tab.id)
+          ? { ...tab, groupId: TAB_GROUP_ID_NONE }
+          : tab
+      ))
+    : tabs;
+
   const { identityById } = buildIdentityMaps(identities);
-  const groupMetadataById = buildGroupMetadataById(tabs, identityById);
+  const groupMetadataById = buildGroupMetadataById(effectiveTabs, identityById);
   const existingGroupByContainer = buildExistingGroupByContainer(groupMetadataById);
   const tabsByContainer = new Map();
 
-  for (const tab of tabs) {
+  for (const tab of effectiveTabs) {
     const containerId = tab.cookieStoreId ?? NO_CONTAINER_ID;
     if (containerId === NO_CONTAINER_ID) {
       continue;
@@ -383,6 +414,7 @@ browser.runtime.onMessage.addListener((message) => {
       isGroupingEnabled(),
       shouldSkipDisableConfirm(),
       shouldOverrideExistingGroups(),
+      shouldAutoUngroupNoContainerTabs(),
       shouldAutoRefreshGrouping(),
       getAutoRefreshDelayMs(),
       getStartupAutoRefreshDelayMs()
@@ -390,6 +422,7 @@ browser.runtime.onMessage.addListener((message) => {
       enabled,
       skipDisableConfirm,
       overrideExistingGroups,
+      autoUngroupNoContainerTabs,
       autoRefreshGrouping,
       autoRefreshDelayMs,
       startupAutoRefreshDelayMs
@@ -397,6 +430,7 @@ browser.runtime.onMessage.addListener((message) => {
       enabled,
       skipDisableConfirm,
       overrideExistingGroups,
+      autoUngroupNoContainerTabs,
       autoRefreshGrouping,
       autoRefreshDelayMs,
       startupAutoRefreshDelayMs
@@ -431,6 +465,12 @@ browser.runtime.onMessage.addListener((message) => {
   if (message.type === "set-override-existing-groups") {
     return setOverrideExistingGroups(Boolean(message.enabled)).then(() => ({
       overrideExistingGroups: Boolean(message.enabled)
+    }));
+  }
+
+  if (message.type === "set-auto-ungroup-no-container-tabs") {
+    return setAutoUngroupNoContainerTabs(Boolean(message.enabled)).then(() => ({
+      autoUngroupNoContainerTabs: Boolean(message.enabled)
     }));
   }
 

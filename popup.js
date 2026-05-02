@@ -25,6 +25,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const toggle = document.getElementById("grouping-toggle");
   const skipConfirmToggle = document.getElementById("skip-confirm-toggle");
   const overrideGroupsToggle = document.getElementById("override-groups-toggle");
+  const autoUngroupNoContainerToggle = document.getElementById("auto-ungroup-no-container-toggle");
   const autoRefreshToggle = document.getElementById("auto-refresh-toggle");
   const autoRefreshDelayInput = document.getElementById("auto-refresh-delay-input");
   const startupAutoRefreshDelayInput = document.getElementById("startup-auto-refresh-delay-input");
@@ -38,6 +39,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     enabled,
     skipDisableConfirm,
     overrideExistingGroups,
+    autoUngroupNoContainerTabs,
     autoRefreshGrouping,
     autoRefreshDelayMs,
     startupAutoRefreshDelayMs
@@ -45,6 +47,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   toggle.checked = enabled;
   skipConfirmToggle.checked = skipDisableConfirm;
   overrideGroupsToggle.checked = overrideExistingGroups;
+  autoUngroupNoContainerToggle.checked = autoUngroupNoContainerTabs;
   autoRefreshToggle.checked = autoRefreshGrouping;
   autoRefreshDelayInput.value = String(autoRefreshDelayMs);
   startupAutoRefreshDelayInput.value = String(startupAutoRefreshDelayMs);
@@ -81,6 +84,24 @@ document.addEventListener("DOMContentLoaded", async () => {
       );
     } catch (error) {
       overrideGroupsToggle.checked = !overrideGroupsToggle.checked;
+      setStatus(statusText, `设置失败：${error.message}`);
+    }
+  });
+
+  autoUngroupNoContainerToggle.addEventListener("change", async () => {
+    try {
+      await browser.runtime.sendMessage({
+        type: "set-auto-ungroup-no-container-tabs",
+        enabled: autoUngroupNoContainerToggle.checked
+      });
+      setStatus(
+        statusText,
+        autoUngroupNoContainerToggle.checked
+          ? "刷新或自动分组时会把无身份标签移出分组。"
+          : "无身份标签会保留当前分组状态。"
+      );
+    } catch (error) {
+      autoUngroupNoContainerToggle.checked = !autoUngroupNoContainerToggle.checked;
       setStatus(statusText, `设置失败：${error.message}`);
     }
   });
@@ -152,6 +173,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (toggle.checked) {
         setBusy(toggle, skipConfirmToggle, refreshButton, true);
         overrideGroupsToggle.disabled = true;
+        autoUngroupNoContainerToggle.disabled = true;
         autoRefreshToggle.disabled = true;
         autoRefreshDelayInput.disabled = true;
         startupAutoRefreshDelayInput.disabled = true;
@@ -164,6 +186,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (skipConfirmToggle.checked) {
           setBusy(toggle, skipConfirmToggle, refreshButton, true);
           overrideGroupsToggle.disabled = true;
+          autoUngroupNoContainerToggle.disabled = true;
           autoRefreshToggle.disabled = true;
           autoRefreshDelayInput.disabled = true;
           startupAutoRefreshDelayInput.disabled = true;
@@ -182,6 +205,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (shouldReleaseBusy) {
         setBusy(toggle, skipConfirmToggle, refreshButton, false);
         overrideGroupsToggle.disabled = false;
+        autoUngroupNoContainerToggle.disabled = false;
         autoRefreshToggle.disabled = false;
         autoRefreshDelayInput.disabled = false;
         startupAutoRefreshDelayInput.disabled = false;
@@ -192,6 +216,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   confirmDisableButton.addEventListener("click", async () => {
     setBusy(toggle, skipConfirmToggle, refreshButton, true);
     overrideGroupsToggle.disabled = true;
+    autoUngroupNoContainerToggle.disabled = true;
     autoRefreshToggle.disabled = true;
     autoRefreshDelayInput.disabled = true;
     startupAutoRefreshDelayInput.disabled = true;
@@ -206,6 +231,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     } finally {
       setBusy(toggle, skipConfirmToggle, refreshButton, false);
       overrideGroupsToggle.disabled = false;
+      autoUngroupNoContainerToggle.disabled = false;
       autoRefreshToggle.disabled = false;
       autoRefreshDelayInput.disabled = false;
       startupAutoRefreshDelayInput.disabled = false;
@@ -221,6 +247,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   refreshButton.addEventListener("click", async () => {
     setBusy(toggle, skipConfirmToggle, refreshButton, true);
     overrideGroupsToggle.disabled = true;
+    autoUngroupNoContainerToggle.disabled = true;
     autoRefreshToggle.disabled = true;
     autoRefreshDelayInput.disabled = true;
     startupAutoRefreshDelayInput.disabled = true;
@@ -235,6 +262,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     } finally {
       setBusy(toggle, skipConfirmToggle, refreshButton, false);
       overrideGroupsToggle.disabled = false;
+      autoUngroupNoContainerToggle.disabled = false;
       autoRefreshToggle.disabled = false;
       autoRefreshDelayInput.disabled = false;
       startupAutoRefreshDelayInput.disabled = false;
